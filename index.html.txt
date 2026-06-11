@@ -1,0 +1,627 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+
+// --- 1. تعريف الهياكل البيانية المتقدمة (Interfaces) ---
+interface WorkoutSet { id: number; weight: number; reps: number; isCompleted: boolean; }
+interface Exercise { name: string; targetReps: string; description: string; met: number; sets: WorkoutSet[]; pr: number; type: 'تمرين اساسي' | 'تمرين مش لازم'; }
+interface CalendarDay { dateStr: string; label: string; isCompleted: boolean; gymDuration: string; exercises: Exercise[]; }
+interface ChatMessage { id: string; sender: 'Nemo' | 'RORO'; text: string; time: string; }
+interface UserProfile {
+  weight: number; height: number; age: number; goal: string; experience: string; daysPerWeek: number; equipment: string;
+  targetCalories: number; protein: number; carbs: number; fats: number; calendar: CalendarDay[];
+}
+
+export default function GymSyncPro() {
+  // --- 2. STATES نظام الـ Auth والمستخدمين ---
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [currentUser, setCurrentUser] = useState<'Nemo' | 'RORO' | null>(null);
+  const [usernameInput, setUsernameInput] = useState<string>('');
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [loginError, setLoginError] = useState<string>('');
+  
+  // شاشة الـ Onboarding الكاملة
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
+  const [onboardStep, setOnboardStep] = useState<number>(1);
+
+  // بيانات نموذج الـ Onboarding الكاملة
+  const [obAge, setObAge] = useState<number>(21);
+  const [obHeight, setObHeight] = useState<number>(180);
+  const [obWeight, setObWeight] = useState<number>(80);
+  const [obGoal, setObGoal] = useState<string>('تضخيم عضلي 💪');
+  const [obExp, setObExp] = useState<string>('متوسط (6 شهور - سنتين)');
+  const [obDays, setObDays] = useState<number>(6);
+  const [obEquipment, setObEquipment] = useState<string>('جيم كامل');
+
+  // دالة توليد أيام الشهر من 11/6 إلى 11/7 مع 4 جولات ثابتة لكل تمرين
+  const generateCustomCalendar = (): CalendarDay[] => {
+    const days: CalendarDay[] = [];
+    const startDate = new Date(2026, 5, 11); // 11 June 2026
+    const endDate = new Date(2026, 6, 11);  // 11 July 2026
+    
+    // لستة التمارين وبداخل كل تمرين مصفوفة من 4 جولات افتراضية (Sets)
+    const defaultExercises: Exercise[] = [
+      { 
+        name: "Flat Bench Press", targetReps: "4 × 8-10", type: "تمرين اساسي", description: "بنش فلات حر لقوة عضلات الصدر.", met: 6, pr: 80, 
+        sets: [
+          { id: 1, weight: 80, reps: 8, isCompleted: false },
+          { id: 2, weight: 80, reps: 8, isCompleted: false },
+          { id: 3, weight: 75, reps: 10, isCompleted: false },
+          { id: 4, weight: 70, reps: 10, isCompleted: false }
+        ] 
+      },
+      { 
+        name: "Incline Dumbbell Press", targetReps: "4 × 10-12", type: "تمرين اساسي", description: "تجميع مائل عالي للصدر العلوي.", met: 6, pr: 30, 
+        sets: [
+          { id: 5, weight: 30, reps: 10, isCompleted: false },
+          { id: 6, weight: 30, reps: 10, isCompleted: false },
+          { id: 7, weight: 26, reps: 12, isCompleted: false },
+          { id: 8, weight: 26, reps: 12, isCompleted: false }
+        ] 
+      },
+      { 
+        name: "Lat Pulldown (سحب عالي)", targetReps: "4 × 10", type: "تمرين اساسي", description: "سحب عالي لتوسيع عضلات الظهر.", met: 5.5, pr: 60, 
+        sets: [
+          { id: 9, weight: 60, reps: 10, isCompleted: false },
+          { id: 10, weight: 60, reps: 10, isCompleted: false },
+          { id: 11, weight: 55, reps: 10, isCompleted: false },
+          { id: 12, weight: 50, reps: 12, isCompleted: false }
+        ] 
+      },
+      { 
+        name: "Chest Cable Flyes", targetReps: "4 × 12-15", type: "تمرين مش لازم", description: "تفتيح كابل لعزل زوايا الصدر.", met: 4.5, pr: 25, 
+        sets: [
+          { id: 13, weight: 25, reps: 12, isCompleted: false },
+          { id: 14, weight: 25, reps: 12, isCompleted: false },
+          { id: 15, weight: 20, reps: 15, isCompleted: false },
+          { id: 16, weight: 20, reps: 15, isCompleted: false }
+        ] 
+      },
+      { 
+        name: "Barbell Biceps Curl", targetReps: "4 × 10", type: "تمرين اساسي", description: "تمرين البايسيبس التقليدي بالبار.", met: 4, pr: 35, 
+        sets: [
+          { id: 17, weight: 35, reps: 10, isCompleted: false },
+          { id: 18, weight: 35, reps: 10, isCompleted: false },
+          { id: 19, weight: 30, reps: 10, isCompleted: false },
+          { id: 20, weight: 30, reps: 12, isCompleted: false }
+        ] 
+      },
+      { 
+        name: "Wrist Curls (رست بالبار)", targetReps: "4 × 15", type: "تمرين مش لازم", description: "تقوية الساعد والرسغ.", met: 3, pr: 20, 
+        sets: [
+          { id: 21, weight: 20, reps: 15, isCompleted: false },
+          { id: 22, weight: 20, reps: 15, isCompleted: false },
+          { id: 23, weight: 15, reps: 15, isCompleted: false },
+          { id: 24, weight: 15, reps: 15, isCompleted: false }
+        ] 
+      }
+    ];
+
+    let currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      const day = currentDate.getDate();
+      const month = currentDate.getMonth() + 1;
+      days.push({
+        dateStr: `${day}/${month}`,
+        label: `${day} / ${month}`,
+        isCompleted: false,
+        gymDuration: "",
+        exercises: JSON.parse(JSON.stringify(defaultExercises))
+      });
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    return days;
+  };
+
+  // قاعدة البيانات للمستخدمين
+  const [userProfiles, setUserProfiles] = useState<Record<'Nemo' | 'RORO', UserProfile>>({
+    Nemo: {
+      weight: 80, height: 180, age: 21, goal: 'تضخيم عضلي 💪', experience: 'متوسط', daysPerWeek: 6, equipment: 'جيم كامل',
+      targetCalories: 3200, protein: 180, carbs: 420, fats: 75, calendar: generateCustomCalendar()
+    },
+    RORO: {
+      weight: 65, height: 165, age: 18, goal: 'إعادة بناء جسم (Body Recomp)', experience: 'مبتدئ', daysPerWeek: 5, equipment: 'جيم كامل',
+      targetCalories: 2100, protein: 130, carbs: 240, fats: 60, calendar: generateCustomCalendar()
+    }
+  });
+
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(0);
+  const [caloriesBurned, setCaloriesBurned] = useState<number>(0);
+
+  // العدادات ومؤقت الراحة الحقيقي
+  const [checkInTime, setCheckInTime] = useState<Date | null>(null);
+  const [isGymActive, setIsGymActive] = useState<boolean>(false);
+  const [liveDuration, setLiveDuration] = useState<string>("00:00");
+  const [sessionSummary, setSessionSummary] = useState<{ durationStr: string; setsCount: number; volume: number } | null>(null);
+
+  const [restTimeLeft, setRestTimeLeft] = useState<number>(0);
+  const [isRestTimerActive, setIsRestTimerActive] = useState<boolean>(false);
+
+  // الشات
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [typedMessage, setTypedMessage] = useState<string>('');
+
+  // 🔄 دالة ذكية لحساب عدد الأيام المشتركة بين Nemo و RORO في الكالندر
+  const getSharedDaysCount = (): number => {
+    let sharedCount = 0;
+    const nemoCal = userProfiles.Nemo.calendar;
+    const roroCal = userProfiles.RORO.calendar;
+    
+    // نلف على الأيام ونشوف لو اليوم ده مخلص عند الاتنين
+    for (let i = 0; i < nemoCal.length; i++) {
+      if (nemoCal[i].isCompleted && roroCal[i].isCompleted) {
+        sharedCount++;
+      }
+    }
+    return sharedCount;
+  };
+
+  // عداد وقت صالة الجيم التلقائي بالثواني
+  useEffect(() => {
+    let interval: any;
+    if (isGymActive && checkInTime) {
+      interval = setInterval(() => {
+        const diffMs = new Date().getTime() - checkInTime.getTime();
+        const diffMins = Math.floor(diffMs / 60000);
+        const diffSecs = Math.floor((diffMs % 60000) / 1000);
+        setLiveDuration(`${diffMins.toString().padStart(2, '0')}:${diffSecs.toString().padStart(2, '0')}`);
+      }, 1000);
+    } else {
+      setLiveDuration("00:00");
+    }
+    return () => clearInterval(interval);
+  }, [isGymActive, checkInTime]);
+
+  // مؤقت الراحة بين المجاميع
+  useEffect(() => {
+    let timer: any;
+    if (isRestTimerActive && restTimeLeft > 0) {
+      timer = setInterval(() => setRestTimeLeft(p => p - 1), 1000);
+    } else if (restTimeLeft === 0) {
+      setIsRestTimerActive(false);
+    }
+    return () => clearInterval(timer);
+  }, [isRestTimerActive, restTimeLeft]);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const userLower = usernameInput.trim().toLowerCase();
+    
+    if (userLower === 'nemo' && passwordInput === '2522005') {
+      setCurrentUser('Nemo');
+      setIsLoggedIn(true);
+      setShowOnboarding(true); 
+      setLoginError('');
+    } else if (userLower === 'roro' && passwordInput === '1512007') {
+      setCurrentUser('RORO');
+      setIsLoggedIn(true);
+      setShowOnboarding(true); 
+      setLoginError('');
+    } else {
+      setLoginError('⚠️ عذراً، اسم المستخدم أو كلمة المرور غير صحيحة!');
+    }
+  };
+
+  const handleGeneratePlan = () => {
+    if (!currentUser) return;
+    
+    let bmr = 10 * obWeight + 6.25 * obHeight - 5 * obAge + 5;
+    let tdee = bmr * 1.55;
+    let targetCal = Math.round(obGoal.includes('تضخيم') ? tdee + 500 : tdee - 500);
+    let protein = Math.round(obWeight * 2.2);
+    let fats = Math.round((targetCal * 0.25) / 9);
+    let carbs = Math.round((targetCal - (protein * 4) - (fats * 9)) / 4);
+
+    setUserProfiles(prev => ({
+      ...prev,
+      [currentUser]: {
+        ...prev[currentUser],
+        weight: obWeight, height: obHeight, age: obAge, goal: obGoal, experience: obExp, daysPerWeek: obDays, equipment: obEquipment,
+        targetCalories: targetCal, protein, carbs, fats
+      }
+    }));
+
+    setShowOnboarding(false);
+  };
+
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setCurrentUser(null);
+    setUsernameInput('');
+    setPasswordInput('');
+    setSessionSummary(null);
+    setOnboardStep(1);
+  };
+
+  const activeProfile = currentUser ? userProfiles[currentUser] : null;
+
+  const toggleSetComplete = (exIdx: number, setId: number, met: number) => {
+    if (!currentUser || !activeProfile) return;
+    
+    const updatedCalendar = [...activeProfile.calendar];
+    const ex = updatedCalendar[selectedDayIdx].exercises[exIdx];
+    
+    ex.sets = ex.sets.map(s => {
+      if (s.id === setId) {
+        if (!s.isCompleted && s.weight > ex.pr) ex.pr = s.weight;
+        if (!s.isCompleted) {
+          setCaloriesBurned(p => p + Math.round(met * activeProfile.weight * 0.015));
+          setRestTimeLeft(90);
+          setIsRestTimerActive(true);
+        }
+        return { ...s, isCompleted: !s.isCompleted };
+      }
+      return s;
+    });
+
+    setUserProfiles(prev => ({
+      ...prev,
+      [currentUser]: { ...prev[currentUser], calendar: updatedCalendar }
+    }));
+  };
+
+  const handleGymCheckIn = () => {
+    setCheckInTime(new Date());
+    setIsGymActive(true);
+    setSessionSummary(null);
+  };
+
+  const handleGymCheckOut = () => {
+    if (!checkInTime || !currentUser || !activeProfile) return;
+    const now = new Date();
+    const diffMs = now.getTime() - checkInTime.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffSecs = Math.floor((diffMs % 60000) / 1000);
+    
+    const durationText = `${diffMins} د و ${diffSecs} ث`;
+
+    let totalSets = 0, totalVolume = 0;
+    activeProfile.calendar[selectedDayIdx].exercises.forEach(ex => ex.sets.forEach(s => { if (s.isCompleted) { totalSets++; totalVolume += (s.weight * s.reps); } }));
+
+    const updatedCalendar = [...activeProfile.calendar];
+    updatedCalendar[selectedDayIdx].gymDuration = durationText;
+    updatedCalendar[selectedDayIdx].isCompleted = true; // تحويل حالة اليوم لمكتمل
+
+    setUserProfiles(prev => ({
+      ...prev,
+      [currentUser]: { ...prev[currentUser], calendar: updatedCalendar }
+    }));
+
+    setSessionSummary({
+      durationStr: `${diffMins} دقيقة و ${diffSecs} ثانية`,
+      setsCount: totalSets,
+      volume: totalVolume
+    });
+    setIsGymActive(false);
+    setCheckInTime(null);
+  };
+
+  const handleSendMessage = () => {
+    if (!typedMessage.trim() || !currentUser) return;
+    const newMsg: ChatMessage = {
+      id: Math.random().toString(),
+      sender: currentUser,
+      text: typedMessage,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    setChatMessages(p => [...p, newMsg]);
+    setTypedMessage('');
+  };
+
+  if (!isLoggedIn) {
+    return (
+      <main className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col items-center justify-center p-4">
+        <form onSubmit={handleLogin} className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6 text-right" dir="rtl">
+          <div className="text-center space-y-2">
+            <h1 className="text-2xl font-black text-amber-500 tracking-tight">👑 L'Atelier GymSync Pro</h1>
+            <p className="text-xs text-neutral-400">سجل دخولك المقيقي للوصول إلى نظام المزامنة والتقويم الشهري</p>
+          </div>
+          <hr className="border-neutral-800" />
+          {loginError && <p className="text-xs text-red-400 font-bold bg-red-500/10 p-2.5 rounded-xl border border-red-500/20 text-center">{loginError}</p>}
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="text-neutral-400 block mb-1">اسم المستخدم (User Name)</label>
+              <input type="text" placeholder="Nemo أو RORO" value={usernameInput} onChange={(e) => setUsernameInput(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold text-left" required />
+            </div>
+            <div>
+              <label className="text-neutral-400 block mb-1">كلمة المرور (Password)</label>
+              <input type="password" placeholder="••••••••" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-mono text-left" required />
+            </div>
+          </div>
+          <button type="submit" className="w-full bg-amber-500 hover:bg-amber-600 text-black font-black py-3 rounded-xl transition text-sm">
+            🔑 دخول النظام الذكي
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  if (showOnboarding) {
+    return (
+      <main className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col items-center justify-center p-4" dir="rtl">
+        <div className="w-full max-w-xl bg-neutral-900 border border-neutral-800 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6 text-right">
+          <div className="space-y-1">
+            <h2 className="text-xl font-black text-amber-500">🚀 تخصيص وإعداد ملفك الرياضي الشامل</h2>
+            <p className="text-xs text-neutral-400">أدخل بياناتك الحقيقية لتحديث الخوارزمية وحساب السعرات بدقة</p>
+          </div>
+          <div className="w-full bg-neutral-950 h-1.5 rounded-full overflow-hidden">
+            <div className="bg-amber-500 h-full transition-all duration-300" style={{ width: `${(onboardStep / 4) * 100}%` }}></div>
+          </div>
+
+          {onboardStep === 1 && (
+            <div className="space-y-4 text-xs">
+              <h3 className="text-sm font-bold text-white">📊 الخطوة 1: المقاييس الحيوية الأساسية</h3>
+              <div className="grid grid-cols-3 gap-3">
+                <div><label className="text-neutral-400 block mb-1">السن</label><input type="number" value={obAge} onChange={(e) => setObAge(Number(e.target.value))} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold" /></div>
+                <div><label className="text-neutral-400 block mb-1">الطول (سم)</label><input type="number" value={obHeight} onChange={(e) => setObHeight(Number(e.target.value))} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold" /></div>
+                <div><label className="text-neutral-400 block mb-1">الوزن (كجم)</label><input type="number" value={obWeight} onChange={(e) => setObWeight(Number(e.target.value))} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold" /></div>
+              </div>
+            </div>
+          )}
+
+          {onboardStep === 2 && (
+            <div className="space-y-4 text-xs">
+              <h3 className="text-sm font-bold text-white">🎯 الخطوة 2: الهدف البدني ومستوى الخبرة</h3>
+              <div>
+                <label className="text-neutral-400 block mb-1">الهدف الحالي</label>
+                <select value={obGoal} onChange={(e) => setObGoal(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold">
+                  <option>تضخيم عضلي 💪</option>
+                  <option>تنشيف وإبراز عضلات 🔥</option>
+                  <option>إعادة بناء جسم (Body Recomp)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-neutral-400 block mb-1">مستواك في الجيم</label>
+                <select value={obExp} onChange={(e) => setObExp(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold">
+                  <option>مبتدئ (تحت 6 شهور)</option>
+                  <option>متوسط (6 شهور - سنتين)</option>
+                  <option>متقدم (فوق سنتين 👑)</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {onboardStep === 3 && (
+            <div className="space-y-4 text-xs">
+              <h3 className="text-sm font-bold text-white">📅 الخطوة 3: نمط حياتك الرياضي</h3>
+              <div>
+                <label className="text-neutral-400 block mb-1">عدد أيام التمرين في الأسبوع</label>
+                <input type="number" min={3} max={7} value={obDays} onChange={(e) => setObDays(Number(e.target.value))} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold" />
+              </div>
+              <div>
+                <label className="text-neutral-400 block mb-1">الأدوات المتاحة</label>
+                <select value={obEquipment} onChange={(e) => setObEquipment(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-white font-bold">
+                  <option>جيم كامل</option>
+                  <option>دمبلز وبار فقط في البيت</option>
+                  <option>وزن الجسم بس (Calisthenics)</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {onboardStep === 4 && (
+            <div className="space-y-4 text-center">
+              <h3 className="text-sm font-bold text-white">✨ الخطوة الأخيرة: ربط ومزامنة الكالندر الشهري</h3>
+              <p className="text-xs text-neutral-400 p-4 bg-neutral-950 rounded-xl border border-neutral-800">سيقوم النظام بتهيئة تقويم كامل وموحد لك يبدأ من تاريخ 11/6 حتى 11/7 لمراقبة أوقات دخولك وخروجك من الجيم وحسابها بالثانية.</p>
+              <button onClick={handleGeneratePlan} className="w-full bg-emerald-500 hover:bg-emerald-600 text-black font-black py-3 rounded-xl text-sm transition">
+                ⚙️ تشغيل الأبليكشن وتوليد البيانات
+              </button>
+            </div>
+          )}
+
+          <div className="flex justify-between pt-4 border-t border-neutral-800 text-xs">
+            {onboardStep > 1 ? (
+              <button onClick={() => setOnboardStep(p => p - 1)} className="bg-neutral-800 hover:bg-neutral-700 text-white font-bold py-2 px-4 rounded-xl transition">السابق</button>
+            ) : <div />}
+            {onboardStep < 4 && (
+              <button onClick={() => setOnboardStep(p => p + 1)} className="bg-amber-500 hover:bg-amber-600 text-black font-black py-2 px-5 rounded-xl transition">التالي</button>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col items-center p-4 md:p-8 font-sans" dir="rtl">
+      
+      {/* بار المزامنة العلوي */}
+      <div className="w-full max-w-6xl flex justify-between items-center mb-4 border-b border-neutral-900 pb-4 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+          <span className="font-black text-neutral-200">المستخدم النشط: <span className="text-amber-400">{currentUser}</span> 👑</span>
+        </div>
+        <button onClick={handleLogout} className="bg-neutral-900 border border-neutral-800 text-neutral-400 text-[11px] font-bold py-1 px-3 rounded-lg">تسجيل الخروج</button>
+      </div>
+
+      {/* ⚡ لوحة إحصائيات الأيام المشتركة (التعديل الجديد) */}
+      <div className="w-full max-w-6xl bg-gradient-to-r from-amber-500 via-yellow-600 to-amber-600 text-black p-4 rounded-2xl mb-6 flex flex-col sm:flex-row justify-between items-center shadow-lg text-right gap-3">
+        <div>
+          <h2 className="text-base font-black">🔥 لوحة الأيام المشتركة (Nemo 🤝 RORO)</h2>
+          <p className="text-xs font-medium text-black/80">بيتحسب تلقائي لما الاتنين يخلصوا تمرينهم في نفس اليوم من 11/6 إلى 11/7</p>
+        </div>
+        <div className="bg-black text-amber-400 font-mono font-black text-xl px-5 py-2 rounded-xl border border-amber-300 flex items-center gap-2">
+          <span>{getSharedDaysCount()}</span>
+          <span className="text-xs text-neutral-300 font-sans">أيام مشتركة 🎯</span>
+        </div>
+      </div>
+
+      <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-6 text-right">
+        
+        {/* العمود الأكبر الأيسر */}
+        <div className="lg:col-span-2 space-y-6">
+          
+          {/* 📅 لوحة التقويم الكبيرة من 11/6 لـ 11/7 */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 shadow-xl space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-black text-amber-500">📅 تقويم المتابعة والمزامنة الشهري (11/6 - 11/7)</h3>
+              <span className="text-[11px] text-neutral-400 bg-neutral-950 px-2.5 py-1 rounded-md border border-neutral-800 font-bold">اضغط على اليوم لرؤية وحفظ تمرينك</span>
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-7 gap-2">
+              {activeProfile?.calendar.map((day, idx) => {
+                const isSelected = selectedDayIdx === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedDayIdx(idx)}
+                    className={`p-2 rounded-xl border flex flex-col items-center justify-between min-h-[68px] transition-all duration-200 text-center ${
+                      isSelected 
+                        ? 'bg-amber-500 text-black border-amber-500 shadow-lg shadow-amber-500/10' 
+                        : day.isCompleted 
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
+                          : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                    }`}
+                  >
+                    <span className="text-[11px] font-black font-mono">{day.label}</span>
+                    {day.gymDuration ? (
+                      <span className={`text-[9px] font-bold mt-1 px-1 rounded ${isSelected ? 'bg-black/20 text-black' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                        ⏱️ {day.gymDuration}
+                      </span>
+                    ) : (
+                      <span className="text-[9px] opacity-40">⏳ مفيش</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 💬 شات التزامن الفوري */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 shadow-xl space-y-3">
+            <h3 className="text-sm font-bold text-amber-500">💬 Live Synchronized Room</h3>
+            <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 h-32 overflow-y-auto space-y-2" dir="ltr">
+              {chatMessages.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-neutral-600 text-xs">الشات جاهز للمحادثة الفورية.. 💬</div>
+              ) : (
+                chatMessages.map((msg) => (
+                  <div key={msg.id} className={`flex flex-col ${msg.sender === currentUser ? 'items-end' : 'items-start'}`}>
+                    <div className={`p-2.5 rounded-2xl max-w-[75%] text-xs font-medium ${msg.sender === 'RORO' ? 'bg-pink-600 text-white rounded-tr-none' : 'bg-amber-500 text-black rounded-tl-none'}`}>
+                      <p className="font-bold text-[10px] opacity-70 mb-0.5">{msg.sender}</p>
+                      <p className="font-sans text-right">{msg.text}</p>
+                    </div>
+                    <span className="text-[9px] text-neutral-600 font-mono px-1 mt-0.5">{msg.time}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input type="text" placeholder="اكتب رسالة تظهر لصاحبك فوراً..." value={typedMessage} onChange={(e) => setTypedMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()} className="flex-1 bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-xs text-white text-right" />
+              <button onClick={handleSendMessage} className="bg-amber-500 text-black font-black text-xs px-4 rounded-xl">إرسال 🚀</button>
+            </div>
+          </div>
+
+          {/* مؤقت الراحة وحاسبة وقت الجيم التلقائي */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-2 shadow-xl">
+              <h3 className="text-xs font-bold text-amber-400">⏱️ الـ Rest Timer بين المجموعات</h3>
+              {restTimeLeft > 0 ? (
+                <div className="flex items-center justify-between bg-neutral-950 border border-neutral-800 p-2 rounded-xl">
+                  <span className="text-sm font-mono font-black text-amber-500">متبقي: {restTimeLeft} ثانية</span>
+                  <button onClick={() => setRestTimeLeft(0)} className="text-[10px] bg-red-500/20 text-red-400 px-2 py-1 rounded">تخطي</button>
+                </div>
+              ) : (
+                <div className="text-[11px] bg-neutral-950 text-neutral-500 p-2.5 rounded-xl text-center">المؤقت تلقائي وينتظر انتهاء المجموعة</div>
+              )}
+            </div>
+
+            <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xl">
+              <div>
+                <h3 className="text-xs font-bold text-white">🔴 Live Gym Timer</h3>
+                {isGymActive && <p className="text-sm font-mono font-black text-emerald-400 mt-1">⏱️ وقتك الحالي: {liveDuration}</p>}
+              </div>
+              <div className="flex gap-2">
+                {!isGymActive ? (
+                  <button onClick={handleGymCheckIn} className="w-full bg-emerald-500 text-black font-black text-[11px] py-2 rounded-xl">دخلت الجيم الآن 🏋️</button>
+                ) : (
+                  <button onClick={handleGymCheckOut} className="w-full bg-red-500 text-white font-black text-[11px] py-2 rounded-xl">خلصت التمرين 🏁 (حفظ في الكالندر)</button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {sessionSummary && (
+            <div className="bg-gradient-to-r from-amber-500/10 to-neutral-900 border border-amber-500/20 rounded-2xl p-4 space-y-1 text-xs">
+              <h4 className="text-xs font-black text-emerald-400">🎉 تم تسجيل وحفظ الوقت داخل الكالندر ليوم ({activeProfile?.calendar[selectedDayIdx].label})!</h4>
+              <p className="text-neutral-300">المدة الإجمالية المحسوبة: <span className="font-mono font-bold text-white">{sessionSummary.durationStr}</span></p>
+            </div>
+          )}
+
+          {/* لوحة التحكم وعرض تمارين اليوم المحدد */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 shadow-xl">
+            <h3 className="text-sm font-black text-white mb-3">💪 تمارين اليوم المحدد بالتقويم: ({activeProfile?.calendar[selectedDayIdx].label})</h3>
+            
+            <div className="space-y-4">
+              {activeProfile?.calendar[selectedDayIdx].exercises.map((ex, exIdx) => (
+                <div key={exIdx} className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-3">
+                  <div className="flex justify-between items-start flex-wrap gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h5 className="text-xs font-black text-white">{ex.name}</h5>
+                        <span className="bg-neutral-900 text-neutral-400 text-[9px] px-2 py-0.5 rounded font-mono">{ex.targetReps}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${ex.type === 'تمرين اساسي' ? 'bg-red-500/20 text-red-400' : 'bg-teal-500/20 text-teal-400'}`}>
+                          {ex.type}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-neutral-400 mt-1">ℹ️ {ex.description}</p>
+                    </div>
+                    <div className="text-[10px] bg-neutral-900 border border-neutral-800 p-2 rounded-xl">
+                      <p className="text-emerald-400 font-bold">📈 Max Record: <span className="font-mono text-white font-black">{ex.pr} kg</span></p>
+                    </div>
+                  </div>
+
+                  {/* لوحة المجاميع الـ 4 جولات الكاملة */}
+                  <div className="space-y-1.5 pt-2">
+                    <div className="grid grid-cols-4 text-center text-[9px] font-bold text-neutral-500 uppercase"><span>الجولة</span><span>الوزن</span><span>التكرار</span><span>تم</span></div>
+                    {ex.sets.map((set, sIdx) => (
+                      <div key={set.id} className="grid grid-cols-4 items-center bg-neutral-900/30 border border-neutral-800/60 rounded-lg p-1">
+                        <span className="text-center text-xs font-mono font-bold text-neutral-400">{sIdx + 1}</span>
+                        <div className="flex justify-center"><input type="number" value={set.weight} onChange={(e) => {
+                          if (!activeProfile) return;
+                          const copy = [...activeProfile.calendar];
+                          copy[selectedDayIdx].exercises[exIdx].sets[sIdx].weight = Number(e.target.value);
+                          setUserProfiles(prev => ({ ...prev, [currentUser!]: { ...prev[currentUser!], calendar: copy } }));
+                        }} className="w-14 bg-neutral-950 border border-neutral-800 rounded text-center text-xs text-white" /></div>
+                        <div className="flex justify-center"><input type="number" value={set.reps} onChange={(e) => {
+                          if (!activeProfile) return;
+                          const copy = [...activeProfile.calendar];
+                          copy[selectedDayIdx].exercises[exIdx].sets[sIdx].reps = Number(e.target.value);
+                          setUserProfiles(prev => ({ ...prev, [currentUser!]: { ...prev[currentUser!], calendar: copy } }));
+                        }} className="w-14 bg-neutral-950 border border-neutral-800 rounded text-center text-xs text-white" /></div>
+                        <div className="flex justify-center">
+                          <button onClick={() => toggleSetComplete(exIdx, set.id, ex.met)} className={`w-4 h-4 rounded border flex items-center justify-center ${set.isCompleted ? 'bg-emerald-500 text-black' : 'border-neutral-700 bg-neutral-950'}`}>{set.isCompleted && "✓"}</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+        </div>
+
+        {/* العمود الأيمن لبيانات الماكروز */}
+        <div className="space-y-6">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-white">🥗 حساب الماكروز والتغذية ({currentUser})</h3>
+            <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-xl text-center">
+              <p className="text-[10px] text-amber-500 font-bold">الهدف اليومي المحسوب من السعرات</p>
+              <p className="text-2xl font-mono font-black text-white">{activeProfile?.targetCalories} <span className="text-xs text-neutral-400">kcal</span></p>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
+              <div className="bg-neutral-950 border border-neutral-800 p-2 rounded-xl"><p className="text-emerald-400 font-bold">البروتين</p><p className="font-mono text-white text-xs mt-1">{activeProfile?.protein}g</p></div>
+              <div className="bg-neutral-950 border border-neutral-800 p-2 rounded-xl"><p className="text-amber-400 font-bold">الكارب</p><p className="font-mono text-white text-xs mt-1">{activeProfile?.carbs}g</p></div>
+              <div className="bg-neutral-950 border border-neutral-800 p-2 rounded-xl"><p className="text-red-400 font-bold">الدهون</p><p className="font-mono text-white text-xs mt-1">{activeProfile?.fats}g</p></div>
+            </div>
+            <div className="text-[10px] text-neutral-400 p-2 text-center border border-neutral-800 bg-neutral-950 rounded-xl">
+              🏋️ النمط الحالي: <span className="text-white font-bold">{activeProfile?.goal}</span> | الخبرة: <span className="text-white font-bold">{activeProfile?.experience}</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  );
+}
